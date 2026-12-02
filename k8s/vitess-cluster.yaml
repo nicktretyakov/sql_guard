@@ -1,0 +1,71 @@
+apiVersion: planetscale.com/v2
+kind: VitessCluster
+metadata:
+  name: prod-vitess
+  namespace: vitess
+spec:
+  images:
+    vtctld: vitess/lite:v20.0.2
+    vtadmin: vitess/vtadmin:v20.0.2
+    vtgate: vitess/lite:v20.0.2
+    vttablet: vitess/lite:v20.0.2
+    vtorc: vitess/lite:v20.0.2
+    mysqld:
+      mysql80Compatible: vitess/lite:v20.0.2
+    mysqldExporter: prom/mysqld-exporter:v0.15.1
+  cells:
+    - name: zone1
+      gateway:
+        authentication:
+          static:
+            secret:
+              name: vitess-users-secret
+              key: users.json
+        replicas: 3
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+          limits:
+            cpu: "2"
+            memory: 2Gi
+  vitessDashboard:
+    cells: ["zone1"]
+    extraFlags:
+      security_policy: read-only
+    replicas: 2
+  keyspaces:
+    - name: main_keyspace
+      durabilityPolicy: semi_sync
+      turndownPolicy: Immediate
+      vitessOrchestrator:
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+      partitionings:
+        - equal:
+            parts: 2
+            shardTemplate:
+              databaseInitScriptSecret:
+                name: vitess-init-db
+                key: init_db.sql
+              tabletPools:
+                - cell: zone1
+                  type: replica
+                  replicas: 3
+                  vttablet:
+                    resources:
+                      requests:
+                        cpu: "1"
+                        memory: 2Gi
+                  mysqld:
+                    resources:
+                      requests:
+                        cpu: "2"
+                        memory: 4Gi
+                  dataVolumeClaimTemplate:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 50Gi
